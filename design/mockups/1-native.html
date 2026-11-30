@@ -1,0 +1,67 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+<style>
+/* Direction 1: iPad native. The app as a real iPadOS app: sidebar, large titles, grouped lists, one system blue. */
+:root { --bg:#000; --side:#151517; --group:#1c1c1e; --row:#2c2c2e; --sep:#38383a; --text:#f5f5f7; --dim:#8e8e93; --blue:#0a84ff; --green:#30d158; --red:#ff453a; }
+* { box-sizing:border-box; margin:0; }
+body { width:1180px; height:820px; background:var(--bg); color:var(--text); font:15px/1.35 Inter, -apple-system, sans-serif; display:flex; overflow:hidden; -webkit-font-smoothing:antialiased; }
+.side { width:228px; background:var(--side); padding:18px 12px; display:flex; flex-direction:column; gap:2px; border-right:1px solid #232325; }
+.side h1 { font-size:26px; font-weight:800; letter-spacing:-.02em; padding:6px 10px 14px; }
+.nav { display:flex; align-items:center; gap:12px; padding:9px 10px; border-radius:10px; font-weight:500; color:var(--text); }
+.nav svg { width:22px; height:22px; color:var(--blue); }
+.nav.on { background:var(--blue); } .nav.on svg { color:#fff; }
+.side .sect { color:var(--dim); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding:18px 10px 6px; }
+.watch { display:flex; justify-content:space-between; padding:7px 10px; font-size:14px; }
+.watch b { font-weight:600; } .watch span { color:var(--green); font-variant-numeric:tabular-nums; } .watch span.dn { color:var(--red); }
+.main { flex:1; display:flex; flex-direction:column; min-width:0; }
+.top { height:58px; display:flex; align-items:center; gap:14px; padding:0 18px; border-bottom:1px solid #1d1d1f; }
+.top h2 { font-size:20px; font-weight:700; } .top .pill { background:var(--row); border-radius:16px; padding:5px 12px; font-size:13px; color:var(--dim); }
+.top .seg { margin-left:auto; display:flex; background:var(--row); border-radius:9px; padding:2px; }
+.seg span { padding:5px 14px; border-radius:7px; font-size:13px; font-weight:600; color:var(--dim); } .seg span.on { background:#636366; color:#fff; }
+.body { flex:1; display:flex; min-height:0; }
+.chart { flex:1; background:url(now.png) -52px -48px / 1180px 820px no-repeat #131722; }
+.panel { width:350px; background:var(--bg); padding:18px 16px; overflow:hidden; display:flex; flex-direction:column; gap:16px; }
+.large { font-size:28px; font-weight:800; letter-spacing:-.02em; line-height:1.1; }
+.sub { color:var(--dim); font-size:14px; margin-top:4px; }
+.score { display:flex; gap:8px; } .score div { flex:1; background:var(--group); border-radius:12px; padding:10px 12px; }
+.score b { display:block; font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; } .score small { color:var(--dim); font-size:12px; }
+.segbig { display:flex; background:var(--group); border-radius:11px; padding:3px; } .segbig span { flex:1; text-align:center; padding:9px 0; border-radius:9px; font-weight:600; color:var(--dim); }
+.segbig span.long { background:var(--green); color:#00210b; }
+.label { color:var(--dim); font-size:12.5px; text-transform:uppercase; letter-spacing:.03em; padding:0 14px 6px; font-weight:500; }
+.list { background:var(--group); border-radius:12px; overflow:hidden; }
+.list div { display:flex; align-items:center; justify-content:space-between; padding:11px 14px; border-top:.5px solid var(--sep); }
+.list div:first-child { border-top:0; } .list span { color:var(--text); } .list b { font-weight:500; color:var(--dim); font-variant-numeric:tabular-nums; }
+.list b.g { color:var(--green); } .list b.r { color:var(--red); } .list i { font-style:normal; color:#5a5a5e; margin-left:6px; }
+.foot { color:var(--dim); font-size:12.5px; padding:6px 14px 0; }
+.cta { margin-top:auto; background:var(--blue); color:#fff; text-align:center; font-weight:600; font-size:17px; padding:15px; border-radius:14px; }
+</style></head><body>
+<aside class="side">
+  <h1>Money Skills</h1>
+  <div class="nav on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18l5-6 4 3 7-9"/></svg>Predict</div>
+  <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="8" width="3" height="9"/><rect x="11" y="4" width="3" height="11"/><rect x="17" y="10" width="3" height="8"/></svg>Trade</div>
+  <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l8-3 8 3-8 3z"/><path d="M7 8v6c3 2 7 2 10 0V8"/></svg>Learn</div>
+  <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/></svg>Tools</div>
+  <div class="sect">Watchlist</div>
+  <div class="watch"><b>AAPL</b><span>359.11</span></div>
+  <div class="watch"><b>NVDA</b><span>150.58</span></div>
+  <div class="watch"><b>TSLA</b><span class="dn">408.51</span></div>
+  <div class="watch"><b>SPY</b><span>733.45</span></div>
+</aside>
+<main class="main">
+  <div class="top"><h2>Mystery stock</h2><span class="pill">Daily · simulated</span><span class="pill">Time frozen</span>
+    <div class="seg"><span class="on">Simple</span><span>Expert</span></div></div>
+  <div class="body">
+    <div class="chart"></div>
+    <section class="panel">
+      <div><div class="large">Make your plan</div><div class="sub">Round 12 · read the chart, then decide.</div></div>
+      <div class="score"><div><b style="color:var(--green)">+6.4R</b><small>total</small></div><div><b>58%</b><small>win rate</small></div><div><b>3</b><small>streak</small></div></div>
+      <div class="segbig"><span class="long">Long</span><span>Short</span><span>Skip</span></div>
+      <div><div class="label">Entry</div><div class="list"><div><span>How</span><b>On a dip <i>›</i></b></div><div><span>Price</span><b>39.78</b></div><div><span>Cancel after</span><b>10 bars <i>›</i></b></div></div></div>
+      <div><div class="label">Exit</div><div class="list"><div><span>Stop</span><b class="r">38.84 · 1.5 ATR</b></div><div><span>Target</span><b class="g">41.66 · 2 : 1</b></div><div><span>Risk</span><b>2% · $2,000 <i>›</i></b></div><div><span>Reason</span><b>Support <i>›</i></b></div></div>
+      <div class="foot">Win 33% of trades like this to break even.</div></div>
+      <div class="cta">Place plan</div>
+    </section>
+  </div>
+</main>
+</body></html>

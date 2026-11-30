@@ -1,20 +1,21 @@
 import { Platform } from 'react-native';
 
-// The same dark palette as the charting terminal, so the native screens and the terminal read as one app.
+// iPadOS dark: black page, grouped lists in #1c1c1e, one system blue. The chart keeps its own TradingView colours.
 export const C = {
-  bg: '#131722',
-  surface: '#1e222d',
-  raised: '#2a2e39',
-  line: '#2a2e39',
-  lineStrong: '#434651',
-  text: '#d1d4dc',
-  mute: '#9598a1',
-  faint: '#6a6d78',
-  up: '#089981',
-  down: '#f23645',
-  amber: '#e0b252',
-  blue: '#2962ff',
-  ink: '#131722',
+  bg: '#000000',
+  side: '#151517',
+  surface: '#1c1c1e',     // grouped list / card
+  raised: '#2c2c2e',      // control fill, row on a card
+  line: '#38383a',        // separators
+  lineStrong: '#48484a',
+  text: '#f5f5f7',
+  mute: '#8e8e93',
+  faint: '#636366',
+  up: '#30d158',
+  down: '#ff453a',
+  amber: '#ffd60a',
+  blue: '#0a84ff',
+  ink: '#000000',
 };
 
 export const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'Menlo, Consolas, ui-monospace, monospace' }) as string;

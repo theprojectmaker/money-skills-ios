@@ -1,32 +1,31 @@
-// Plain building blocks. Square corners, hairline rules, tabular numerals: closer to a printed ledger than an app kit.
+// iPadOS-style building blocks: large titles, grouped inset lists, segmented controls, one blue for actions.
 import React from 'react';
 import { Pressable, Text, TextStyle, View, ViewStyle, StyleProp } from 'react-native';
-import { C, mono } from './theme';
+import { C } from './theme';
 
+/** A grouped list's section header (small, grey, uppercase), sitting just above its list. */
 export function Label({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) {
-  return <Text style={[{ color: C.faint, fontSize: 11, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' }, style]}>{children}</Text>;
+  return <Text style={[{ color: C.mute, fontSize: 13, fontWeight: '500', letterSpacing: 0.2, textTransform: 'uppercase', paddingHorizontal: 16 }, style]}>{children}</Text>;
 }
 
+/** Large title (size 34) or a section title. */
 export function H({ children, size = 22, style }: { children: React.ReactNode; size?: number; style?: StyleProp<TextStyle> }) {
-  return <Text style={[{ color: C.text, fontSize: size, fontWeight: '700', letterSpacing: -0.3, lineHeight: size * 1.2 }, style]}>{children}</Text>;
+  return <Text style={[{ color: C.text, fontSize: size, fontWeight: size >= 28 ? '800' : '700', letterSpacing: size >= 28 ? -0.6 : -0.3, lineHeight: size * 1.18 }, style]}>{children}</Text>;
 }
 
 export function P({ children, style, dim }: { children: React.ReactNode; style?: StyleProp<TextStyle>; dim?: boolean }) {
-  return <Text style={[{ color: dim ? C.mute : C.text, fontSize: 15, lineHeight: 23 }, style]}>{children}</Text>;
+  return <Text style={[{ color: dim ? C.mute : C.text, fontSize: 15, lineHeight: 21 }, style]}>{children}</Text>;
 }
 
-export function Num({ children, style, size = 15 }: { children: React.ReactNode; style?: StyleProp<TextStyle>; size?: number }) {
-  return <Text style={[{ color: C.text, fontFamily: mono, fontSize: size, fontVariant: ['tabular-nums'] }, style]}>{children}</Text>;
-}
-
-export function Rule({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ height: 1, backgroundColor: C.line }, style]} />;
+/** A grouped list's footnote, under the list. */
+export function Note({ children }: { children: React.ReactNode }) {
+  return <Text style={{ color: C.mute, fontSize: 13, lineHeight: 18, paddingHorizontal: 16, marginTop: 6 }}>{children}</Text>;
 }
 
 export function Button(p: { label: string; onPress?: () => void; kind?: 'solid' | 'line' | 'up' | 'down' | 'quiet'; disabled?: boolean; small?: boolean; style?: StyleProp<ViewStyle>; testID?: string }) {
   const kind = p.kind ?? 'line';
-  const bg = kind === 'solid' ? C.text : kind === 'up' ? C.up : kind === 'down' ? C.down : 'transparent';
-  const fg = kind === 'solid' ? C.ink : kind === 'up' || kind === 'down' ? '#08130e' : C.text;
+  const bg = kind === 'solid' ? C.blue : kind === 'up' ? C.up : kind === 'down' ? C.down : kind === 'line' ? C.raised : 'transparent';
+  const fg = kind === 'up' ? '#00210b' : kind === 'quiet' ? C.blue : '#fff';
   return (
     <Pressable
       testID={p.testID}
@@ -34,34 +33,31 @@ export function Button(p: { label: string; onPress?: () => void; kind?: 'solid' 
       onPress={p.disabled ? undefined : p.onPress}
       hitSlop={6}
       style={({ pressed }) => [
-        {
-          backgroundColor: bg, borderWidth: kind === 'quiet' ? 0 : 1, borderColor: kind === 'line' ? C.lineStrong : bg,
-          paddingHorizontal: p.small ? 12 : 18, minHeight: p.small ? 36 : 48, justifyContent: 'center', alignItems: 'center',
-          borderRadius: 3, opacity: p.disabled ? 0.35 : pressed ? 0.7 : 1,
-        },
+        { backgroundColor: bg, paddingHorizontal: p.small ? 14 : 20, minHeight: p.small ? 36 : 50, justifyContent: 'center', alignItems: 'center', borderRadius: p.small ? 10 : 14, opacity: p.disabled ? 0.4 : pressed ? 0.7 : 1 },
         p.style,
       ]}
     >
-      <Text style={{ color: fg, fontWeight: '700', fontSize: p.small ? 13 : 15, letterSpacing: 0.2 }}>{p.label}</Text>
+      <Text style={{ color: fg, fontWeight: '600', fontSize: p.small ? 14 : 17 }}>{p.label}</Text>
     </Pressable>
   );
 }
 
-/** A row of mutually exclusive options. Selected one is filled; no rounded pills. */
+/** The iOS segmented control. */
 export function Choice<T extends string | number>(p: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; testID?: string }) {
   return (
-    <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: C.lineStrong, borderRadius: 3, overflow: 'hidden' }}>
-      {p.options.map((o, i) => {
+    <View style={{ flexDirection: 'row', backgroundColor: C.raised, borderRadius: 9, padding: 2 }}>
+      {p.options.map((o) => {
         const on = o.v === p.value;
         return (
           <Pressable
             key={String(o.v)}
             testID={p.testID ? `${p.testID}-${o.v}` : undefined}
             accessibilityRole="button"
+            accessibilityState={{ selected: on }}
             onPress={() => p.onChange(o.v)}
-            style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.text : 'transparent', borderLeftWidth: i ? 1 : 0, borderLeftColor: C.lineStrong, paddingHorizontal: 6 }}
+            style={{ flex: 1, minHeight: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? '#636366' : 'transparent', borderRadius: 7, paddingHorizontal: 6 }}
           >
-            <Text style={{ color: on ? C.ink : C.mute, fontWeight: '700', fontSize: 14 }}>{o.label}</Text>
+            <Text style={{ color: on ? '#fff' : C.text, fontWeight: on ? '600' : '500', fontSize: 13 }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -69,51 +65,36 @@ export function Choice<T extends string | number>(p: { value: T; options: { v: T
   );
 }
 
-export function Stepper(p: { label: string; value: number; min: number; max: number; step: number; unit?: string; decimals?: number; onChange: (v: number) => void; testID?: string }) {
-  const d = p.decimals ?? 1;
-  const bump = (dir: number) => p.onChange(Math.max(p.min, Math.min(p.max, Math.round((p.value + dir * p.step) * 100) / 100)));
-  const btn = (t: string, dir: number, id: string) => (
-    <Pressable testID={p.testID ? `${p.testID}-${id}` : undefined} accessibilityRole="button" accessibilityLabel={`${p.label} ${id}`} onPress={() => bump(dir)} hitSlop={6}
-      style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.lineStrong, borderRadius: 3, opacity: pressed ? 0.6 : 1 })}>
-      <Text style={{ color: C.text, fontSize: 22, lineHeight: 24 }}>{t}</Text>
-    </Pressable>
-  );
+/** An inset grouped list: rows separated by hairlines, inside one rounded card. */
+export function Group({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const kids = React.Children.toArray(children).filter(Boolean);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <Text style={{ color: C.mute, fontSize: 14 }}>{p.label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        {btn('−', -1, 'minus')}
-        <Num style={{ minWidth: 64, textAlign: 'center' }}>{p.value.toFixed(d)}{p.unit ?? ''}</Num>
-        {btn('+', 1, 'plus')}
+    <View style={[{ backgroundColor: C.surface, borderRadius: 12, overflow: 'hidden' }, style]}>
+      {kids.map((k, i) => <View key={i} style={{ borderTopWidth: i ? 0.5 : 0, borderTopColor: C.line, marginLeft: i ? 16 : 0 }}><View style={{ marginLeft: i ? -16 : 0 }}>{k}</View></View>)}
+    </View>
+  );
+}
+
+/** One row in a Group: a label on the left, a value or control on the right. */
+export function Item({ label, value, tone, right, sub }: { label: string; value?: string; tone?: 'up' | 'down' | 'blue'; right?: React.ReactNode; sub?: string }) {
+  const color = tone === 'up' ? C.up : tone === 'down' ? C.down : tone === 'blue' ? C.blue : C.mute;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingHorizontal: 16, paddingVertical: 8, gap: 12 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: C.text, fontSize: 16 }}>{label}</Text>
+        {sub ? <Text style={{ color: C.mute, fontSize: 13, marginTop: 1 }}>{sub}</Text> : null}
       </View>
+      {value !== undefined ? <Text style={{ color, fontSize: 16, fontVariant: ['tabular-nums'] }}>{value}</Text> : null}
+      {right}
     </View>
   );
 }
 
-export function Stat({ label, value, tone }: { label: string; value: string; tone?: 'up' | 'down' | 'amber' }) {
-  const color = tone === 'up' ? C.up : tone === 'down' ? C.down : tone === 'amber' ? C.amber : C.text;
-  return (
-    <View style={{ flex: 1, minWidth: 70 }}>
-      <Label>{label}</Label>
-      <Num size={18} style={{ color, marginTop: 4 }}>{value}</Num>
-    </View>
-  );
-}
-
-export function Row({ children, gap = 10, style }: { children: React.ReactNode; gap?: number; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>;
-}
-
-/** Key facts as aligned left/right lines. */
+/** Key facts as a grouped list. */
 export function Facts({ rows }: { rows: [string, string, ('up' | 'down' | 'amber')?][] }) {
   return (
-    <View>
-      {rows.map(([k, v, tone], i) => (
-        <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 7, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
-          <Text style={{ color: C.mute, fontSize: 14 }}>{k}</Text>
-          <Num style={{ color: tone === 'up' ? C.up : tone === 'down' ? C.down : tone === 'amber' ? C.amber : C.text }}>{v}</Num>
-        </View>
-      ))}
-    </View>
+    <Group>
+      {rows.map(([k, v, tone], i) => <Item key={i} label={k} value={v} tone={tone === 'amber' ? 'blue' : tone} />)}
+    </Group>
   );
 }

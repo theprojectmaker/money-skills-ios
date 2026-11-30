@@ -3,16 +3,30 @@ import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-na
 import { Slot, useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { load, set, useStore } from '../store';
 import Terminal from '../terminal/Terminal';
 import { C } from '../ui/theme';
-import { Button, H, Label, P } from '../ui/kit';
+import { Button, Group, H, Item, P } from '../ui/kit';
+
+/** Tab icons, drawn as simple strokes in the iPadOS sidebar style. */
+function Icon({ name, color, size = 22 }: { name: string; color: string; size?: number }) {
+  const p = { stroke: color, strokeWidth: 2, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {name === 'predict' && <Path d="M4 18l5-6 4 3 7-9" {...p} />}
+      {name === 'trade' && <><Rect x={5} y={8} width={3} height={9} {...p} /><Rect x={11} y={4} width={3} height={11} {...p} /><Rect x={17} y={10} width={3} height={8} {...p} /></>}
+      {name === 'learn' && <><Path d="M3 8l9-4 9 4-9 4z" {...p} /><Path d="M7 10v5c3 2.5 7 2.5 10 0v-5" {...p} /></>}
+      {name === 'tools' && <><Rect x={5} y={3} width={14} height={18} rx={2.5} {...p} /><Path d="M8.5 7.5h7M8.5 12h1M12 12h1M15 12h.5M8.5 16h1M12 16h1M15 16h.5" {...p} /></>}
+    </Svg>
+  );
+}
 
 const TABS = [
-  { path: '/', label: 'Predict' },
-  { path: '/trade', label: 'Trade' },
-  { path: '/learn', label: 'Learn' },
-  { path: '/tools', label: 'Tools' },
+  { path: '/', label: 'Predict', icon: 'predict' },
+  { path: '/trade', label: 'Trade', icon: 'trade' },
+  { path: '/learn', label: 'Learn', icon: 'learn' },
+  { path: '/tools', label: 'Tools', icon: 'tools' },
 ];
 
 class Boundary extends React.Component<{ children: React.ReactNode }, { err: string | null }> {
@@ -32,12 +46,20 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { err: str
 
 function Welcome() {
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 32, paddingTop: 80, maxWidth: 640, alignSelf: 'center', gap: 18 }}>
-      <Label>Money Skills</Label>
-      <H size={34}>Learn to trade by predicting, then watching what happens.</H>
-      <P dim>Predict shows you a chart that stops part-way. Read it with real charting tools, take a position or stay out, then speed through what happened next. Trade is a full practice terminal with real stocks and a made-up market, always with pretend money.</P>
-      <P dim>Predict charts are invented and work with no connection. In Trade, real stocks like Apple need internet, their prices can be delayed or wrong, and the SIM stocks always work offline. This is education, not financial advice, and no setup works every time. Most real beginners lose money, so learn the risk rules first.</P>
-      <Button label="Start" kind="solid" testID="accept" onPress={() => set({ seen: true })} style={{ marginTop: 8 }} />
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 28, paddingTop: 72, maxWidth: 600, width: '100%', alignSelf: 'center', gap: 22 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 52 }}>
+        <View style={{ width: 12, height: 28, borderRadius: 2, backgroundColor: C.down }} />
+        <View style={{ width: 12, height: 40, borderRadius: 2, backgroundColor: '#26a69a' }} />
+        <View style={{ width: 12, height: 52, borderRadius: 2, backgroundColor: '#26a69a' }} />
+      </View>
+      <H size={34}>Learn to trade by planning a trade, then watching what happens.</H>
+      <Group>
+        <Item label="Predict" sub="A chart stops part-way. Make a plan, then speed through what came next." right={<Icon name="predict" color={C.blue} />} />
+        <Item label="Trade" sub="A full practice terminal with real stocks and 45 made-up ones." right={<Icon name="trade" color={C.blue} />} />
+        <Item label="Learn" sub="Courses, missions and quizzes you do on the real chart." right={<Icon name="learn" color={C.blue} />} />
+      </Group>
+      <P dim style={{ fontSize: 14, lineHeight: 20 }}>Everything uses pretend money. Real stock prices need a connection (or iCloud), can be delayed and are sometimes wrong. This is education, not financial advice, and no setup works every time. Most real beginners lose money, so learn the risk rules first.</P>
+      <Button label="Get started" kind="solid" testID="accept" onPress={() => set({ seen: true })} />
     </ScrollView>
   );
 }
@@ -50,7 +72,7 @@ function Shell() {
   const insets = useSafeAreaInsets();
   const ready = useStore((s) => s.ready);
   const seen = useStore((s) => s.seen);
-  const rail = width >= 600;
+  const side = width >= 1000 ? 'full' : width >= 600 ? 'compact' : 'bottom';
 
   useEffect(() => { void load(); }, []);
 
@@ -63,33 +85,41 @@ function Shell() {
   const active = (t: string) => (t === '/' ? onPredict : path.startsWith(t));
   const nav = TABS.map((t) => {
     const on = active(t.path);
+    const go = () => router.navigate(t.path as never);
+    if (side === 'full') {
+      return (
+        <Pressable key={t.path} testID={`nav-${t.label.toLowerCase()}`} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={go}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, minHeight: 44, borderRadius: 10, backgroundColor: on ? C.blue : pressed ? C.raised : 'transparent' })}>
+          <Icon name={t.icon} color={on ? '#fff' : C.blue} />
+          <Text style={{ color: '#fff', fontSize: 16, fontWeight: on ? '600' : '500' }}>{t.label}</Text>
+        </Pressable>
+      );
+    }
     return (
-      <Pressable
-        key={t.path}
-        testID={`nav-${t.label.toLowerCase()}`}
-        accessibilityRole="button"
-        onPress={() => router.navigate(t.path as never)}
-        style={{
-          flex: rail ? undefined : 1, minHeight: 56, justifyContent: 'center', alignItems: 'center',
-          borderLeftWidth: rail ? 2 : 0, borderLeftColor: on ? C.blue : 'transparent', borderTopWidth: rail ? 0 : 2, borderTopColor: on ? C.blue : 'transparent',
-          backgroundColor: on ? C.raised : 'transparent',
-        }}
-      >
-        <Text style={{ color: on ? '#fff' : C.mute, fontWeight: '600', fontSize: 12 }}>{t.label}</Text>
+      <Pressable key={t.path} testID={`nav-${t.label.toLowerCase()}`} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={go}
+        style={({ pressed }) => ({ flex: side === 'bottom' ? 1 : undefined, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: side === 'bottom' ? 52 : 62, borderRadius: 12, marginHorizontal: side === 'compact' ? 6 : 0, backgroundColor: side === 'compact' && on ? C.raised : pressed ? C.raised : 'transparent' })}>
+        <Icon name={t.icon} color={on ? C.blue : C.mute} />
+        <Text style={{ color: on ? C.blue : C.mute, fontSize: 11, fontWeight: '600' }}>{t.label}</Text>
       </Pressable>
     );
   });
 
   return (
-    <View style={{ flex: 1, flexDirection: rail ? 'row' : 'column', backgroundColor: C.bg, paddingTop: insets.top }}>
-      {rail && <View style={{ width: 68, backgroundColor: C.bg, borderRightWidth: 1, borderRightColor: C.line, paddingTop: 6 }}>{nav}</View>}
-      <View style={{ flex: 1, paddingBottom: rail ? insets.bottom : 0 }}>
+    <View style={{ flex: 1, flexDirection: side === 'bottom' ? 'column' : 'row', backgroundColor: C.bg, paddingTop: insets.top }}>
+      {side === 'full' && (
+        <View style={{ width: 220, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingHorizontal: 12, paddingTop: 14, gap: 2 }}>
+          <Text style={{ color: C.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.6, paddingHorizontal: 10, paddingBottom: 14 }}>Money Skills</Text>
+          {nav}
+        </View>
+      )}
+      {side === 'compact' && <View style={{ width: 84, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingTop: 10, gap: 4 }}>{nav}</View>}
+      <View style={{ flex: 1, paddingBottom: side === 'bottom' ? 0 : insets.bottom }}>
         <View style={{ flex: 1 }}>
           <Boundary><Slot /></Boundary>
           <Terminal visible={onPredict || onTrade || onLearn} mode={onLearn ? 'learn' : onTrade ? 'trade' : 'predict'} kind={params.kind ?? null} />
         </View>
       </View>
-      {!rail && <View style={{ flexDirection: 'row', backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingBottom: insets.bottom }}>{nav}</View>}
+      {side === 'bottom' && <View style={{ flexDirection: 'row', backgroundColor: C.side, borderTopWidth: 0.5, borderTopColor: C.line, paddingBottom: insets.bottom }}>{nav}</View>}
     </View>
   );
 }
