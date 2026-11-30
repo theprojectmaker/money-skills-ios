@@ -2,14 +2,17 @@
 // the Worker relay, either Yahoo host, CNBC or Nasdaq. The last good route is tried first (also after a restart), and routes that fail
 // rest for a minute. When nothing answers, the last saved chart for that symbol is returned and marked stale.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { cnbcCall, Get, nasdaqCall, NoData } from './sources';
+import { cnbcCall, combine, Get, nasdaqCall, NoData } from './sources';
+import { CK_SEED } from './seed';
+import { getCloudMode, loadCloudMode } from './prefs';
 
 const UA = 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ROUTE_MS = 5000;
 const REST_MS = 60000;
 const BEST_KEY = 'terminal:route';
 
-export type Route = { name: string; label: string; call: (op: string, p: Record<string, string>, get: Get) => Promise<string> };
+/** timeoutMs / restMs: how long one try may take, and how long the route rests after it fails (defaults ROUTE_MS / REST_MS). */
+export type Route = { name: string; label: string; timeoutMs?: number; restMs?: number; call: (op: string, p: Record<string, string>, get: Get) => Promise<string> };
 
 const query = (p: Record<string, string>) => Object.keys(p).map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(p[k])}`).join('&');
 
@@ -38,15 +41,84 @@ const yahooRoute = (name: string, label: string, host: string): Route => ({
 });
 const sourceRoute = (name: string, label: string, fn: typeof cnbcCall): Route => ({
   name, label,
-  call: (op, p, get) => fn(op, p, async (url, headers) => {
-    const r = await get(url, headers);
+  call: (op, p, get) => fn(op, p, async (url, headers, body) => {
+    const r = await get(url, headers, body);
     if (r.status === 429 || r.status >= 500 || r.status === 403) throw new Error('route busy');
     return r;
   }),
 });
 
+// ---- iCloud: the Google cloud server copies ~1,000 markets into Apple's CloudKit (tests/money-skills-bridge/prices.mjs), and Apple's
+// servers are reachable on Wi-Fi that blocks everything else. Read-only, with an API token; the container and token arrive at build
+// time (seed.ts). Quotes live in 32 shard records; each symbol has 5m and 1d charts, the most popular 150 also 1m and 60m.
+export const ICLOUD_SHARDS = 32;
+/** Must match tests/money-skills-bridge/shard.mjs. */
+export function icloudShard(symbol: string): number {
+  let h = 5381;
+  for (let i = 0; i < symbol.length; i++) h = ((h * 33) ^ symbol.charCodeAt(i)) >>> 0;
+  return h % ICLOUD_SHARDS;
+}
+export const icloudName = (symbol: string, key: string) => `ms-c-${symbol.replace(/[^A-Za-z0-9]/g, '_')}-${key}`;
+/** Which stored series can answer a requested interval, best first; `sec` combines finer bars into that bar size. */
+const ICLOUD_SERIES: Record<string, { key: string; sec?: number }[]> = {
+  '1m': [{ key: '1m' }, { key: '5m' }], '2m': [{ key: '5m' }], '5m': [{ key: '5m' }], '15m': [{ key: '5m', sec: 900 }], '30m': [{ key: '5m', sec: 1800 }],
+  '60m': [{ key: '60m' }, { key: '5m', sec: 3600 }], '1h': [{ key: '60m' }, { key: '5m', sec: 3600 }], '90m': [{ key: '60m' }, { key: '5m', sec: 5400 }],
+  '1d': [{ key: '1d' }], '5d': [{ key: '1d' }], '1wk': [{ key: '1d' }], '1mo': [{ key: '1d' }],
+};
+
+let seed = CK_SEED;
+/** Tests only: pretend the build carries iCloud access. */
+export const setCloudSeedForTests = (s: typeof CK_SEED) => { seed = s; };
+
+async function icloudLookup(names: string[], get: Get): Promise<any[]> {
+  if (!seed) throw new NoData('iCloud is not set up in this build');
+  const url = `https://api.apple-cloudkit.com/database/1/${seed.container}/${seed.env}/public/records/lookup?ckAPIToken=${encodeURIComponent(seed.token)}`;
+  const r = await get(url, { 'Content-Type': 'text/plain' }, JSON.stringify({ records: names.map((recordName) => ({ recordName })) }));
+  if (r.status === 429 || r.status >= 500) throw new Error('route busy');
+  const body = JSON.parse(r.text);
+  if (!body || !Array.isArray(body.records)) throw new Error('not an answer');
+  return body.records.map((rec: any) => (rec && !rec.serverErrorCode && rec.fields && rec.fields.json ? JSON.parse(rec.fields.json.value) : null));
+}
+
+export const icloudRoute: Route = {
+  // Apple's first answer after a quiet spell can take 5 s or more; a slow answer is not a blocked network, so rest only briefly
+  name: 'icloud', label: 'iCloud (Apple)', timeoutMs: 12000, restMs: 8000,
+  call: async (op, p, get) => {
+    if (op === 'spark') {
+      const wanted = p.symbols.split(',');
+      const shards = [...new Set(wanted.map(icloudShard))];
+      const records = await icloudLookup(shards.map((n) => `ms-q-${n}`), get);
+      const want = new Set(wanted);
+      const quotes = records.flatMap((r) => (r && r.quotes ? r.quotes : [])).filter((q: any) => want.has(q.symbol));
+      if (!quotes.length) throw new NoData('not in the iCloud list');
+      return JSON.stringify({ ok: true, quotes });
+    }
+    if (op !== 'chart') throw new NoData('iCloud has no search');
+    const options = ICLOUD_SERIES[p.interval];
+    if (!options) throw new NoData('unsupported interval');
+    const found = await icloudLookup(options.map((o) => icloudName(p.symbol, o.key)), get);
+    const i = found.findIndex((a) => a && a.ok && a.candles && a.candles.length);
+    if (i < 0) throw new NoData('not in the iCloud list');
+    const answer = found[i];
+    if (options[i].sec) answer.candles = combine(answer.candles, options[i].sec!);
+    delete answer.ts;
+    return JSON.stringify(answer);
+  },
+};
+
+export type CloudStatus = { ready: boolean; count: number; ageSec: number | null };
+/** Tools > Connection: how many markets iCloud holds and how fresh its quotes are. */
+export async function icloudStatus(fetchImpl: typeof fetch = fetch): Promise<CloudStatus> {
+  if (!seed) return { ready: false, count: 0, ageSec: null };
+  const get = makeGet(fetchImpl, icloudRoute.timeoutMs);
+  const [index, quotes] = await icloudLookup(['ms-index', 'ms-q-0'], get);
+  const newest = (quotes && quotes.ts) || 0;
+  return { ready: true, count: index ? index.count || (Array.isArray(index.symbols) ? index.symbols.length : 0) : 0, ageSec: newest ? Math.max(0, Math.round(Date.now() / 1000 - newest)) : null };
+}
+
 export const ROUTES: Route[] = [
   relayRoute('worker', 'Paper Trader relay', 'https://papertrader-data.greatneck.workers.dev'),
+  icloudRoute,
   yahooRoute('yahoo1', 'Yahoo Finance', 'query1.finance.yahoo.com'),
   yahooRoute('yahoo2', 'Yahoo Finance (second address)', 'query2.finance.yahoo.com'),
   sourceRoute('cnbc', 'CNBC', cnbcCall),
@@ -121,12 +193,12 @@ export function normalizeSearch(raw: any) {
 // ---- Routing -----------------------------------------------------------------------------------------------------------------
 export type Deps = { fetchImpl?: typeof fetch; now?: () => number; storage?: Pick<typeof AsyncStorage, 'getItem' | 'setItem'>; routes?: Route[] };
 
-function makeGet(fetchImpl: typeof fetch): Get {
-  return async (url, headers) => {
+function makeGet(fetchImpl: typeof fetch, ms = ROUTE_MS): Get {
+  return async (url, headers, body) => {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), ROUTE_MS);
+    const timer = setTimeout(() => ctl.abort(), ms);
     try {
-      const res = await fetchImpl(url, { signal: ctl.signal, headers: headers ?? {} });
+      const res = await fetchImpl(url, body === undefined ? { signal: ctl.signal, headers: headers ?? {} } : { method: 'POST', body, signal: ctl.signal, headers: headers ?? {} });
       return { status: res.status, text: await res.text() };
     } finally {
       clearTimeout(timer);
@@ -162,18 +234,23 @@ export function createRelay({ fetchImpl = fetch, now = Date.now, storage = Async
         if (i >= 0) best = i;
       } catch { /* start from the first */ }
     }
+    await loadCloudMode();
+    const mode = getCloudMode();
+    const cloud = routes.findIndex((r) => r.name === 'icloud');
     const t = now();
-    const order = routes.map((_, i) => i).filter((i) => restUntil[i] <= t).sort((a, b) => (a === best ? -1 : b === best ? 1 : a - b));
+    // iCloud first when the setting says so; otherwise the last route that worked first, iCloud skipped when it is off
+    const lead = mode === 'always' && cloud >= 0 ? cloud : best;
+    const order = routes.map((_, i) => i).filter((i) => restUntil[i] <= t && !(mode === 'off' && i === cloud)).sort((a, b) => (a === lead ? -1 : b === lead ? 1 : a === best ? -1 : b === best ? 1 : a - b));
     const key = cacheKey(op, params);
     for (const i of order) {
       try {
-        const text = await routes[i].call(op, params, get);
+        const text = await routes[i].call(op, params, routes[i].timeoutMs ? makeGet(fetchImpl, routes[i].timeoutMs) : get);
         if (i !== best) { best = i; storage.setItem(BEST_KEY, routes[i].name).catch(() => {}); }
         restUntil[i] = 0;
         void remember(key, text);
         return text;
       } catch (err) {
-        if (!(err as NoData)?.isNoData) restUntil[i] = now() + REST_MS;
+        if (!(err as NoData)?.isNoData) restUntil[i] = now() + (routes[i].restMs ?? REST_MS);
       }
     }
     // Nothing answered: rest briefly so the next poll is instant, then try every route again.
@@ -196,11 +273,12 @@ export async function checkRoutes({ fetchImpl = fetch, routes = ROUTES }: Pick<D
   const results = await Promise.all(routes.map(async (r): Promise<CheckResult> => {
     const t = Date.now();
     try {
-      const body = JSON.parse(await r.call('chart', { symbol: 'AAPL', interval: '5m', range: '1d' }, get));
+      const body = JSON.parse(await r.call('chart', { symbol: 'AAPL', interval: '5m', range: '1d' }, r.timeoutMs ? makeGet(fetchImpl, r.timeoutMs) : get));
       if (body.ok && body.candles?.length) return { label: r.label, ok: true, detail: `Works: Apple at ${Number(body.price).toFixed(2)}, ${((Date.now() - t) / 1000).toFixed(1)}s` };
       return { label: r.label, ok: false, detail: 'Answered, but with no prices' };
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
+      if ((e as NoData)?.isNoData) return { label: r.label, ok: false, detail: msg.includes('not set up') ? 'Not set up in this build' : 'No data for Apple here' };
       return { label: r.label, ok: false, detail: /abort/i.test(msg) ? 'Blocked or too slow (no answer in 5s)' : /JSON|Unexpected|not an answer/i.test(msg) ? 'Blocked (a filter page came back)' : /busy/.test(msg) ? 'Refused or busy' : 'Blocked (could not connect)' };
     }
   }));

@@ -2,7 +2,7 @@
 // Both are unofficial and US-focused. A symbol or request a source cannot serve throws NoData, which moves on without resting the source.
 export class NoData extends Error { isNoData = true; }
 
-export type Get = (url: string, headers?: Record<string, string>) => Promise<{ status: number; text: string }>;
+export type Get = (url: string, headers?: Record<string, string>, body?: string) => Promise<{ status: number; text: string }>;
 type Row = number[]; // [time, open, high, low, close, volume]
 
 const money = (v: unknown) => { const n = parseFloat(String(v ?? '').replace(/[$,%\s]/g, '')); return Number.isFinite(n) ? n : null; };

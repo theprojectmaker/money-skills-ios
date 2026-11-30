@@ -15,3 +15,13 @@ Tests: `npm test` here; `node --test test/predict-model.test.mjs` in paper-trade
 Verified in a browser only (iPad-size, touch layout simulated): round played end to end, tab switching, real mouse drawing and panning, no network requests.
 Not verified on a device: real pinch and finger gestures in WKWebView, localStorage persistence, the AsyncStorage restore. Only the bot panel, account sync and full-screen button are hidden. Lesson charts are real symbols (often BTC-USD) and fall back to SIM1 when no source is reachable.
 - page.js is required lazily after the first render (big bundled data at module scope can crash a real device at launch).
+
+## iCloud prices (2026-11-30)
+- Tools > Connection > "Prices over iCloud": When blocked (default) / Always / Off (src/terminal/prefs.ts, AsyncStorage terminal:icloudMode).
+- The Google cloud server copies 1,029 markets (S&P 500 + MidCap 400 + big ETFs, foreign giants, crypto, indexes, futures, FX)
+  from Yahoo into the Classroom CloudKit container (development, public DB, type LibraryMeta, records ms-*):
+  ms-index, ms-q-0..15 (quotes by shard), ms-c-<SYM>-5m/-1d for all, -1m/-60m for the first 150.
+  Copier: tests/money-skills-bridge/prices.mjs (symbols.json from lists/build-list.mjs; shard.mjs must match relay.ts icloudShard).
+  On the server: ~/money-skills-bridge, systemd unit money-prices.service (file in the bridge folder).
+- The app reads with a read-only API token baked in at build time from the MS_CK_SEED repo secret (scripts/write-seed.cjs);
+  src/terminal/seed.ts stays null in the repo. The .ipa is no longer uploaded as a public artifact.

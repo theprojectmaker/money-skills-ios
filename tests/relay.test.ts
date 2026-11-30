@@ -83,3 +83,28 @@ test('with nothing reachable it serves the saved chart marked stale, or fails pl
   await assert.rejects(relay('chart', { ...P, symbol: 'MSFT' }));
   assert.equal(await relay('health', {}), '{"ok":true}');
 });
+
+test('iCloud: quotes come from the right shards, a missing 1m chart falls back to 5m', async () => {
+  const { icloudRoute, icloudShard, setCloudSeedForTests } = await import('../src/terminal/relay');
+  const bridge = await import('../../money-skills-bridge/shard.mjs');
+  for (const s of ['AAPL', 'BRK-B', '^GSPC', 'EURUSD=X', 'BTC-USD']) assert.equal(icloudShard(s), bridge.shard(s));
+  setCloudSeedForTests({ container: 'c', env: 'development', token: 't' });
+  const store: Record<string, any> = {
+    'ms-c-ZION-5m': { ok: true, symbol: 'ZION', candles: [[60, 1, 2, 0.5, 1.5, 10], [120, 1.5, 3, 1, 2, 5]], ts: 1 },
+  };
+  for (const [sym, price] of [['AAPL', 1], ['MSFT', 2]] as const) { const k = `ms-q-${icloudShard(sym)}`; (store[k] ??= { ok: true, quotes: [] }).quotes.push({ symbol: sym, price }); }
+  const asked: string[][] = [];
+  const get = async (_url: string, _h?: Record<string, string>, body?: string) => {
+    const names = JSON.parse(body!).records.map((r: any) => r.recordName);
+    asked.push(names);
+    return { status: 200, text: JSON.stringify({ records: names.map((n: string) => (store[n] ? { recordName: n, fields: { json: { value: JSON.stringify(store[n]) } } } : { recordName: n, serverErrorCode: 'NOT_FOUND' })) }) };
+  };
+  const q = JSON.parse(await icloudRoute.call('spark', { symbols: 'AAPL,MSFT,NOPE' }, get));
+  assert.deepEqual(q.quotes.map((x: any) => x.symbol).sort(), ['AAPL', 'MSFT']);
+  const c = JSON.parse(await icloudRoute.call('chart', { symbol: 'ZION', interval: '1m', range: '1d' }, get));
+  assert.equal(c.candles.length, 2);
+  assert.equal(c.ts, undefined);
+  assert.deepEqual(asked.at(-1), ['ms-c-ZION-1m', 'ms-c-ZION-5m']);
+  await assert.rejects(icloudRoute.call('chart', { symbol: 'NOPE', interval: '5m', range: '1d' }, get));
+  setCloudSeedForTests(null);
+});

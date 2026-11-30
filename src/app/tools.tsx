@@ -1,8 +1,9 @@
 // Calculators for the money maths behind trading and everyday saving. Inputs stay as the text you typed.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { Button, Choice, Facts, H, Label, P } from '../ui/kit';
-import { checkRoutes, CheckResult } from '../terminal/relay';
+import { checkRoutes, CheckResult, CloudStatus, icloudStatus } from '../terminal/relay';
+import { CloudMode, getCloudMode, loadCloudMode, onCloudMode, setCloudMode } from '../terminal/prefs';
 import { C, mono, money, pct } from '../ui/theme';
 
 function Field({ label, value, onChange, suffix, prefix }: { label: string; value: string; onChange: (v: string) => void; suffix?: string; prefix?: string }) {
@@ -79,12 +80,36 @@ function Payoff() {
   );
 }
 
+const ageText = (sec: number | null) => (sec === null ? 'no prices yet' : sec < 90 ? 'updated just now' : sec < 3600 ? `updated ${Math.round(sec / 60)} min ago` : sec < 172800 ? `updated ${Math.round(sec / 3600)} h ago` : `updated ${Math.round(sec / 86400)} days ago`);
+
+/** "Prices over iCloud": about 1,000 major markets copied into Apple's iCloud, readable on Wi-Fi that only allows Apple. */
+function CloudPrices() {
+  const [mode, setMode] = useState<CloudMode>(getCloudMode());
+  const [status, setStatus] = useState<CloudStatus | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { loadCloudMode().then(() => setMode(getCloudMode())); return onCloudMode(() => setMode(getCloudMode())); }, []);
+  useEffect(() => { icloudStatus().then(setStatus, () => setFailed(true)); }, []);
+  const line = !status ? (failed ? 'iCloud did not answer just now.' : 'Checking iCloud...')
+    : !status.ready ? 'This build has no iCloud access.'
+    : `${status.count.toLocaleString()} markets in iCloud, ${ageText(status.ageSec)}.`;
+  return (
+    <View style={{ gap: 12, padding: 16, borderWidth: 1, borderColor: C.line, borderRadius: 8, backgroundColor: C.surface }}>
+      <Label>Prices over iCloud</Label>
+      <P dim style={{ fontSize: 14, lineHeight: 21 }}>About 1,000 major stocks, ETFs, crypto and indexes are copied into Apple's iCloud, which works on Wi-Fi that only allows Apple. Quotes refresh every minute while the market is open; charts every few minutes.</P>
+      <Choice value={mode} onChange={(v) => setCloudMode(v)} testID="cloud-mode" options={[{ v: 'auto', label: 'When blocked' }, { v: 'always', label: 'Always' }, { v: 'off', label: 'Off' }]} />
+      <Text style={{ color: status && status.ready && status.ageSec !== null && status.ageSec < 3 * 86400 ? C.up : C.mute, fontSize: 14 }}>{line}</Text>
+      <P dim style={{ fontSize: 13, lineHeight: 19 }}>{mode === 'always' ? 'Always: iCloud is read first. Best on Apple-only Wi-Fi. Prices can trail the live market by a minute or two.' : mode === 'off' ? 'Off: only the live sources are used.' : 'When blocked: live sources first, iCloud only if they do not answer.'}</P>
+    </View>
+  );
+}
+
 function Connection() {
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<CheckResult[] | null>(null);
   const run = () => { setRunning(true); checkRoutes().then(setResults, () => setResults([])).finally(() => setRunning(false)); };
   return (
     <View style={{ gap: 18 }}>
+      <CloudPrices />
       <P dim>Shows which stock data sources this Wi-Fi allows. Real stocks in Trade need at least one of them to work. SIM stocks and Predict never need a connection.</P>
       <Button label={running ? 'Checking...' : results ? 'Check again' : 'Check this network'} kind="solid" disabled={running} testID="check-network" onPress={run} />
       {results ? (
