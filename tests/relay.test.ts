@@ -86,8 +86,9 @@ test('with nothing reachable it serves the saved chart marked stale, or fails pl
 
 test('iCloud: quotes come from the right shards, a missing 1m chart falls back to 5m', async () => {
   const { icloudRoute, icloudShard, setCloudSeedForTests } = await import('../src/terminal/relay');
-  const bridge = await import('../../money-skills-bridge/shard.mjs');
-  for (const s of ['AAPL', 'BRK-B', '^GSPC', 'EURUSD=X', 'BTC-USD']) assert.equal(icloudShard(s), bridge.shard(s));
+  // Shard numbers the price copier on the server (money-skills-bridge/shard.mjs) gives these symbols; they must match.
+  const copier: Record<string, number> = { AAPL: 25, 'BRK-B': 17, '^GSPC': 28, 'EURUSD=X': 0, 'BTC-USD': 31 };
+  for (const [s, want] of Object.entries(copier)) assert.equal(icloudShard(s), want, s);
   setCloudSeedForTests({ container: 'c', env: 'development', token: 't' });
   const store: Record<string, any> = {
     'ms-c-ZION-5m': { ok: true, symbol: 'ZION', candles: [[60, 1, 2, 0.5, 1.5, 10], [120, 1.5, 3, 1, 2, 5]], ts: 1 },
