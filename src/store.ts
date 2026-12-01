@@ -2,9 +2,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-export type State = { ready: boolean; seen: boolean; learn: Record<string, number> };
+export type State = { ready: boolean; seen: boolean; learn: Record<string, number>; sidebar: 'open' | 'collapsed' };
 
-let state: State = { ready: false, seen: false, learn: {} };
+let state: State = { ready: false, seen: false, learn: {}, sidebar: 'open' };
 const listeners = new Set<() => void>();
 const KEY = 'moneyskills:v2';
 const emit = () => listeners.forEach((l) => { try { l(); } catch { /* a bad listener must not stop the rest */ } });
@@ -13,8 +13,8 @@ export const getState = () => state;
 export function set(patch: Partial<State>) {
   state = { ...state, ...patch };
   emit();
-  const { seen, learn } = state;
-  AsyncStorage.setItem(KEY, JSON.stringify({ seen, learn })).catch(() => {});
+  const { seen, learn, sidebar } = state;
+  AsyncStorage.setItem(KEY, JSON.stringify({ seen, learn, sidebar })).catch(() => {});
 }
 export function useStore<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(
@@ -28,7 +28,7 @@ export async function load() {
     const raw = await AsyncStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw);
-      state = { ready: true, seen: !!d.seen, learn: d.learn || {} };
+      state = { ready: true, seen: !!d.seen, learn: d.learn || {}, sidebar: d.sidebar === 'collapsed' ? 'collapsed' : 'open' };
       emit();
       return;
     }

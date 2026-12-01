@@ -18,6 +18,7 @@ function Icon({ name, color, size = 22 }: { name: string; color: string; size?: 
       {name === 'predict' && <Path d="M4 18l5-6 4 3 7-9" {...p} />}
       {name === 'trade' && <><Rect x={5} y={8} width={3} height={9} {...p} /><Rect x={11} y={4} width={3} height={11} {...p} /><Rect x={17} y={10} width={3} height={8} {...p} /></>}
       {name === 'learn' && <><Path d="M3 8l9-4 9 4-9 4z" {...p} /><Path d="M7 10v5c3 2.5 7 2.5 10 0v-5" {...p} /></>}
+      {name === 'sidebar' && <><Rect x={3} y={4.5} width={18} height={15} rx={3} {...p} /><Path d="M9.5 4.5v15" {...p} /></>}
       {name === 'tools' && <><Rect x={5} y={3} width={14} height={18} rx={2.5} {...p} /><Path d="M8.5 7.5h7M8.5 12h1M12 12h1M15 12h.5M8.5 16h1M12 16h1M15 16h.5" {...p} /></>}
     </Svg>
   );
@@ -96,7 +97,17 @@ function Shell() {
   const insets = useSafeAreaInsets();
   const ready = useStore((s) => s.ready);
   const seen = useStore((s) => s.seen);
-  const side = width >= 1000 ? 'full' : width >= 600 ? 'compact' : 'bottom';
+  const sidebarPref = useStore((s) => s.sidebar);
+  // The full sidebar folds into the icon rail with the button at its top; on narrow screens it is always the rail (or the bottom bar on phones)
+  const side = width >= 1000 && sidebarPref === 'open' ? 'full' : width >= 600 ? 'compact' : 'bottom';
+  const canFold = width >= 1000;
+  const fold = () => set({ sidebar: sidebarPref === 'open' ? 'collapsed' : 'open' });
+  const foldBtn = (
+    <Pressable testID="sidebar-toggle" accessibilityRole="button" accessibilityLabel={side === 'full' ? 'Collapse the sidebar' : 'Expand the sidebar'} onPress={fold} hitSlop={8}
+      style={({ pressed }) => ({ width: 44, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: pressed ? C.raised : 'transparent', alignSelf: side === 'full' ? 'flex-end' : 'center' })}>
+      <Icon name="sidebar" color={C.blue} />
+    </Pressable>
+  );
 
   useEffect(() => { void load(); }, []);
 
@@ -132,13 +143,14 @@ function Shell() {
   return (
     <View style={{ flex: 1, flexDirection: side === 'bottom' ? 'column' : 'row', backgroundColor: C.bg, paddingTop: insets.top }}>
       {side === 'full' && (
-        <View style={{ width: 220, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingHorizontal: 12, paddingTop: 14, gap: 2 }}>
+        <View style={{ width: 220, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingHorizontal: 12, paddingTop: 6, gap: 2 }}>
+          {foldBtn}
           <Text style={{ color: C.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.6, paddingHorizontal: 10, paddingBottom: 14 }}>Money Skills</Text>
           {nav}
           <PriceStatus compact={false} onPress={openConnection} />
         </View>
       )}
-      {side === 'compact' && <View style={{ width: 84, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingTop: 10, gap: 4 }}>{nav}<PriceStatus compact onPress={openConnection} /></View>}
+      {side === 'compact' && <View style={{ width: 84, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingTop: canFold ? 6 : 10, gap: 4 }}>{canFold ? foldBtn : null}{nav}<PriceStatus compact onPress={openConnection} /></View>}
       <View style={{ flex: 1, paddingBottom: side === 'bottom' ? 0 : insets.bottom }}>
         <View style={{ flex: 1 }}>
           <Boundary><Slot /></Boundary>
