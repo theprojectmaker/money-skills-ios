@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Slot, useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -6,6 +6,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import Svg, { Path, Rect } from 'react-native-svg';
 import { load, set, useStore } from '../store';
 import Terminal from '../terminal/Terminal';
+import { getPriceStatus, onPriceStatus } from '../terminal/relay';
 import { C } from '../ui/theme';
 import { Button, Group, H, Item, P } from '../ui/kit';
 
@@ -42,6 +43,29 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { err: str
       </View>
     );
   }
+}
+
+/** Where prices are coming from and how fresh they are. Tapping it opens Tools > Connection. */
+function PriceStatus({ compact, onPress }: { compact: boolean; onPress: () => void }) {
+  const [, force] = useState(0);
+  useEffect(() => { const off = onPriceStatus(() => force((n) => n + 1)); const id = setInterval(() => force((n) => n + 1), 10000); return () => { off(); clearInterval(id); }; }, []);
+  const s = getPriceStatus();
+  const age = s.at ? Math.max(0, Math.round((Date.now() - s.at) / 1000)) : null;
+  const ago = age === null ? '' : age < 20 ? 'just now' : age < 90 ? `${age} s ago` : `${Math.round(age / 60)} min ago`;
+  const cloud = s.route === 'icloud';
+  const tone = s.failing ? C.down : s.route ? C.up : C.mute;
+  const title = s.failing ? (s.stale ? 'Saved prices' : 'Prices blocked') : !s.route ? 'Prices' : cloud ? 'iCloud prices' : 'Live prices';
+  const sub = s.failing ? 'Tap to fix' : !s.route ? 'Open a chart' : ago;
+  return (
+    <Pressable testID="price-status" accessibilityRole="button" accessibilityLabel={`${title}, ${sub}`} onPress={onPress}
+      style={({ pressed }) => ({ marginTop: 'auto', marginBottom: 14, marginHorizontal: compact ? 6 : 0, padding: compact ? 8 : 12, borderRadius: 12, backgroundColor: pressed ? C.raised : C.surface, alignItems: compact ? 'center' : 'flex-start', gap: compact ? 4 : 2 })}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
+        {compact ? null : <Text style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{title}</Text>}
+      </View>
+      <Text numberOfLines={1} style={{ color: compact ? tone : C.mute, fontSize: compact ? 10 : 13, fontWeight: compact ? '600' : '400' }}>{compact ? (s.failing ? 'Blocked' : cloud ? 'iCloud' : s.route ? 'Live' : '--') : sub}</Text>
+    </Pressable>
+  );
 }
 
 function Welcome() {
@@ -82,6 +106,7 @@ function Shell() {
   const onPredict = path === '/' || path === '/index';
   const onTrade = path.startsWith('/trade');
   const onLearn = path.startsWith('/learn');
+  const openConnection = () => router.navigate('/tools?calc=net' as never);
   const active = (t: string) => (t === '/' ? onPredict : path.startsWith(t));
   const nav = TABS.map((t) => {
     const on = active(t.path);
@@ -110,9 +135,10 @@ function Shell() {
         <View style={{ width: 220, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingHorizontal: 12, paddingTop: 14, gap: 2 }}>
           <Text style={{ color: C.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.6, paddingHorizontal: 10, paddingBottom: 14 }}>Money Skills</Text>
           {nav}
+          <PriceStatus compact={false} onPress={openConnection} />
         </View>
       )}
-      {side === 'compact' && <View style={{ width: 84, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingTop: 10, gap: 4 }}>{nav}</View>}
+      {side === 'compact' && <View style={{ width: 84, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingTop: 10, gap: 4 }}>{nav}<PriceStatus compact onPress={openConnection} /></View>}
       <View style={{ flex: 1, paddingBottom: side === 'bottom' ? 0 : insets.bottom }}>
         <View style={{ flex: 1 }}>
           <Boundary><Slot /></Boundary>

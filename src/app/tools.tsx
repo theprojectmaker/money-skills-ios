@@ -1,8 +1,9 @@
 // Calculators for the money maths behind trading and everyday saving, and the price connection settings. Inputs stay as typed.
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { Button, Choice, Facts, Group, H, Item, Label, Note, P } from '../ui/kit';
-import { checkRoutes, CheckResult, CloudStatus, icloudStatus } from '../terminal/relay';
+import { checkRoutes, CheckResult, CloudStatus, getPriceStatus, icloudStatus, onPriceStatus } from '../terminal/relay';
 import { CloudMode, getCloudMode, loadCloudMode, onCloudMode, setCloudMode } from '../terminal/prefs';
 import { C, money, pct } from '../ui/theme';
 
@@ -105,13 +106,35 @@ function CloudPrices() {
   useEffect(() => { icloudStatus().then(setStatus, () => setFailed(true)); }, []);
   const fresh = !!status && status.ready && status.ageSec !== null && status.ageSec < 3 * 86400;
   return (
-    <Section title="Prices over iCloud" note={mode === 'always' ? 'iCloud is read first. Best on Wi-Fi that only allows Apple. Prices can trail the live market by a minute or two.' : mode === 'off' ? 'Only the live sources are used.' : 'Live sources first; iCloud only when they are blocked.'}>
+    <Section title="Prices over iCloud" note={mode === 'always' ? 'iCloud is read first, even when other sources work. Popular stocks update every 15 seconds, the rest every minute.' : mode === 'off' ? 'iCloud is never used. On Wi-Fi that only allows Apple, real stocks will not load.' : 'Nothing to set up: when this Wi-Fi blocks the live sources, the app switches to iCloud by itself. Popular stocks update every 15 seconds, the rest every minute.'}>
       <Group>
-        <View style={{ padding: 12 }}><Choice value={mode} onChange={(v) => setCloudMode(v)} testID="cloud-mode" options={[{ v: 'auto', label: 'When blocked' }, { v: 'always', label: 'Always' }, { v: 'off', label: 'Off' }]} /></View>
+        <View style={{ padding: 12 }}><Choice value={mode} onChange={(v) => setCloudMode(v)} testID="cloud-mode" options={[{ v: 'auto', label: 'Automatic' }, { v: 'always', label: 'iCloud first' }, { v: 'off', label: 'Off' }]} /></View>
         <Item label="Markets in iCloud" value={status ? (status.ready ? status.count.toLocaleString() : 'Not in this build') : failed ? 'No answer' : 'Checking...'} />
         <Item label="Last update" value={status && status.ready ? ageText(status.ageSec) : '--'} tone={fresh ? 'up' : undefined} />
       </Group>
     </Section>
+  );
+}
+
+/** Where the prices on screen come from right now. */
+function NowCard() {
+  const [, force] = useState(0);
+  useEffect(() => { const off = onPriceStatus(() => force((x) => x + 1)); const id = setInterval(() => force((x) => x + 1), 5000); return () => { off(); clearInterval(id); }; }, []);
+  const s = getPriceStatus();
+  const age = s.at ? Math.round((Date.now() - s.at) / 1000) : null;
+  const tone = s.failing ? C.down : s.route ? C.up : C.mute;
+  const head = s.failing ? (s.stale ? 'Showing saved prices' : 'Prices are blocked') : !s.route ? 'No prices asked for yet' : s.route === 'icloud' ? 'Prices are coming from iCloud' : `Prices are coming from ${s.label}`;
+  const body = s.failing ? 'No source answered. Tap Check this network below to see what this Wi-Fi allows.' : !s.route ? 'Open Trade and pick a real stock, then come back.' : `Last answer ${age !== null && age < 20 ? 'just now' : age !== null && age < 90 ? age + ' seconds ago' : Math.round((age || 0) / 60) + ' minutes ago'}.`;
+  return (
+    <Group>
+      <View style={{ flexDirection: 'row', gap: 12, padding: 16, alignItems: 'center' }}>
+        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: tone }} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: C.text, fontSize: 17, fontWeight: '600' }}>{head}</Text>
+          <Text style={{ color: C.mute, fontSize: 14 }}>{body}</Text>
+        </View>
+      </View>
+    </Group>
   );
 }
 
@@ -121,6 +144,7 @@ function Connection() {
   const run = () => { setRunning(true); checkRoutes().then(setResults, () => setResults([])).finally(() => setRunning(false)); };
   return (
     <>
+      <NowCard />
       <CloudPrices />
       <Section title="This network" note="Real stocks need at least one source to work. SIM stocks and Predict never need a connection.">
         <Group>
@@ -135,7 +159,9 @@ function Connection() {
 const CALCS = { size: Sizing, edge: Edge, grow: Compound, debt: Payoff, net: Connection };
 
 export default function Tools() {
+  const { calc } = useLocalSearchParams<{ calc?: string }>();
   const [which, setWhich] = useState<keyof typeof CALCS>('size');
+  useEffect(() => { if (calc && calc in CALCS) setWhich(calc as keyof typeof CALCS); }, [calc]);
   const Calc = CALCS[which];
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 24, paddingTop: 20, paddingBottom: 80, maxWidth: 720, width: '100%', alignSelf: 'center', gap: 26 }} keyboardShouldPersistTaps="handled">

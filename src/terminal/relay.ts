@@ -66,6 +66,26 @@ const ICLOUD_SERIES: Record<string, { key: string; sec?: number }[]> = {
   '1d': [{ key: '1d' }], '5d': [{ key: '1d' }], '1wk': [{ key: '1d' }], '1mo': [{ key: '1d' }],
 };
 
+const BAR_SEC: Record<string, number> = { '1m': 60, '2m': 120, '5m': 300, '15m': 900, '30m': 1800, '60m': 3600, '1h': 3600, '90m': 5400, '1d': 86400, '5d': 86400, '1wk': 604800, '1mo': 2592000 };
+
+/** Puts the newest quote on a stored chart: it moves the last bar, or opens a new one once the price has moved past the bar's end.
+ *  A quote's time is the start of its spark bar, so it is pushed forward to at most when the quote record was written. */
+export function liveTail(answer: any, quote: any, writtenSec: number, barSec: number) {
+  const c = answer && answer.candles;
+  if (!c || !c.length || !quote || typeof quote.price !== 'number' || !isFinite(quote.price) || !quote.time) return;
+  const price = quote.price, last = c[c.length - 1];
+  const at = Math.max(quote.time, Math.min(writtenSec || quote.time, quote.time + (quote.hot ? 60 : 300)));
+  if (at < last[0]) return;                                            // the chart is newer than the quote
+  if (at < last[0] + barSec || barSec >= 604800) {
+    last[4] = price; last[2] = Math.max(last[2], price); last[3] = Math.min(last[3], price);
+  } else if (price !== last[4]) {
+    const start = barSec >= 86400 ? last[0] + Math.floor((at - last[0]) / barSec) * barSec : Math.floor(at / barSec) * barSec;
+    c.push([start, last[4], Math.max(last[4], price), Math.min(last[4], price), price, 0]);
+  } else return;
+  answer.price = price;
+  answer.time = Math.max(answer.time || 0, at);
+}
+
 let seed = CK_SEED;
 /** Tests only: pretend the build carries iCloud access. */
 export const setCloudSeedForTests = (s: typeof CK_SEED) => { seed = s; };
@@ -96,11 +116,15 @@ export const icloudRoute: Route = {
     if (op !== 'chart') throw new NoData('iCloud has no search');
     const options = ICLOUD_SERIES[p.interval];
     if (!options) throw new NoData('unsupported interval');
-    const found = await icloudLookup(options.map((o) => icloudName(p.symbol, o.key)), get);
+    // The chart records change every few minutes, the quote records every 15-60 s: read both in one go and put the newest price on the chart
+    const found = await icloudLookup([...options.map((o) => icloudName(p.symbol, o.key)), `ms-q-${icloudShard(p.symbol)}`], get);
+    const shardRec = found.pop();
     const i = found.findIndex((a) => a && a.ok && a.candles && a.candles.length);
     if (i < 0) throw new NoData('not in the iCloud list');
     const answer = found[i];
     if (options[i].sec) answer.candles = combine(answer.candles, options[i].sec!);
+    const quote = shardRec && Array.isArray(shardRec.quotes) ? shardRec.quotes.find((q: any) => q.symbol === p.symbol) : null;
+    liveTail(answer, quote, (shardRec && shardRec.ts) || 0, BAR_SEC[p.interval] || 300);
     delete answer.ts;
     return JSON.stringify(answer);
   },
@@ -248,6 +272,7 @@ export function createRelay({ fetchImpl = fetch, now = Date.now, storage = Async
         if (i !== best) { best = i; storage.setItem(BEST_KEY, routes[i].name).catch(() => {}); }
         restUntil[i] = 0;
         void remember(key, text);
+        if (op !== 'search') setStatus({ route: routes[i].name, label: routes[i].label, at: now(), stale: false, failing: false });
         return text;
       } catch (err) {
         if (!(err as NoData)?.isNoData) restUntil[i] = now() + (routes[i].restMs ?? REST_MS);
@@ -258,11 +283,25 @@ export function createRelay({ fetchImpl = fetch, now = Date.now, storage = Async
     if (key) {
       try {
         const saved = await storage.getItem(key);
-        if (saved) return '{"_stale":true,' + saved.slice(1);
+        if (saved) { setStatus({ stale: true, failing: true }); return '{"_stale":true,' + saved.slice(1); }
       } catch { /* no saved copy */ }
     }
+    if (op !== 'search') setStatus({ failing: true });
     throw new Error('This network is blocking the stock data sources. Open Tools, then Connection, to see which ones.');
   };
+}
+
+// ---- What the price feed is doing right now, for the status pill in the sidebar --------------------------------------------------
+export type PriceStatus = { route: string | null; label: string; at: number; stale: boolean; failing: boolean };
+let status: PriceStatus = { route: null, label: '', at: 0, stale: false, failing: false };
+const statusListeners = new Set<() => void>();
+export const getPriceStatus = () => status;
+export function onPriceStatus(fn: () => void) { statusListeners.add(fn); return () => { statusListeners.delete(fn); }; }
+function setStatus(next: Partial<PriceStatus>) {
+  const merged = { ...status, ...next };
+  if (merged.route === status.route && merged.stale === status.stale && merged.failing === status.failing && merged.at - status.at < 5000) return;
+  status = merged;
+  statusListeners.forEach((l) => l());
 }
 
 export type CheckResult = { label: string; ok: boolean; detail: string };

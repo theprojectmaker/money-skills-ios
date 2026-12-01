@@ -84,7 +84,7 @@ test('with nothing reachable it serves the saved chart marked stale, or fails pl
   assert.equal(await relay('health', {}), '{"ok":true}');
 });
 
-test('iCloud: quotes come from the right shards, a missing 1m chart falls back to 5m', async () => {
+test('iCloud: quotes come from the right shards, a missing 1m chart falls back to 5m, the newest quote moves the chart', async () => {
   const { icloudRoute, icloudShard, setCloudSeedForTests } = await import('../src/terminal/relay');
   // Shard numbers the price copier on the server (money-skills-bridge/shard.mjs) gives these symbols; they must match.
   const copier: Record<string, number> = { AAPL: 25, 'BRK-B': 17, '^GSPC': 28, 'EURUSD=X': 0, 'BTC-USD': 31 };
@@ -105,7 +105,18 @@ test('iCloud: quotes come from the right shards, a missing 1m chart falls back t
   const c = JSON.parse(await icloudRoute.call('chart', { symbol: 'ZION', interval: '1m', range: '1d' }, get));
   assert.equal(c.candles.length, 2);
   assert.equal(c.ts, undefined);
-  assert.deepEqual(asked.at(-1), ['ms-c-ZION-1m', 'ms-c-ZION-5m']);
+  assert.deepEqual(asked.at(-1), ['ms-c-ZION-1m', 'ms-c-ZION-5m', `ms-q-${icloudShard('ZION')}`]);
+  // a newer quote moves the chart: inside the last bar it changes that bar, past it a new bar opens
+  (store[`ms-q-${icloudShard('ZION')}`] ??= { ok: true, quotes: [] }).quotes.push({ symbol: 'ZION', price: 2.5, time: 130 });
+  store[`ms-q-${icloudShard('ZION')}`].ts = 150;
+  const moved = JSON.parse(await icloudRoute.call('chart', { symbol: 'ZION', interval: '1m', range: '1d' }, get));
+  assert.deepEqual(moved.candles.at(-1), [120, 1.5, 3, 1, 2.5, 5]);
+  assert.equal(moved.price, 2.5);
+  store[`ms-q-${icloudShard('ZION')}`].quotes.at(-1).time = 400;
+  store[`ms-q-${icloudShard('ZION')}`].ts = 500;
+  const opened = JSON.parse(await icloudRoute.call('chart', { symbol: 'ZION', interval: '1m', range: '1d' }, get));
+  assert.equal(opened.candles.length, 3);
+  assert.deepEqual(opened.candles.at(-1), [480, 2, 2.5, 2, 2.5, 0]);
   await assert.rejects(icloudRoute.call('chart', { symbol: 'NOPE', interval: '5m', range: '1d' }, get));
   setCloudSeedForTests(null);
 });
