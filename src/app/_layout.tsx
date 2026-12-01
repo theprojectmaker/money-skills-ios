@@ -47,6 +47,32 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { err: str
 }
 
 /** Where prices are coming from and how fresh they are. Tapping it opens Tools > Connection. */
+/** The strip at the very top of the screen (under the clock): green while prices come from iCloud. When iCloud first connects it
+ *  grows for a few seconds into a message, then settles back to the green strip. */
+function CloudBanner({ top }: { top: number }) {
+  const [, force] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  const was = React.useRef(false);
+  useEffect(() => onPriceStatus(() => force((n) => n + 1)), []);
+  const s = getPriceStatus();
+  const on = s.route === 'icloud' && !s.failing;
+  useEffect(() => {
+    if (on === was.current) return;
+    const first = on;
+    was.current = on;
+    setNote(first ? 'Connected to iCloud prices' : s.failing ? 'iCloud prices stopped. Showing saved prices.' : null);
+    const id = setTimeout(() => setNote(null), 4000);
+    return () => clearTimeout(id);
+  }, [on]);
+  const bg = on ? '#1f9d48' : note ? C.raised : C.bg;
+  return (
+    <View testID="cloud-banner" accessibilityLiveRegion="polite" style={{ backgroundColor: bg, paddingTop: top, minHeight: on ? Math.max(top, 6) : top }}>
+      {note ? <Text style={{ color: '#fff', fontSize: 14, fontWeight: '600', textAlign: 'center', paddingVertical: 7 }}>{note}</Text>
+        : on && top < 6 ? <View style={{ height: 6 }} /> : null}
+    </View>
+  );
+}
+
 function PriceStatus({ compact, onPress }: { compact: boolean; onPress: () => void }) {
   const [, force] = useState(0);
   useEffect(() => { const off = onPriceStatus(() => force((n) => n + 1)); const id = setInterval(() => force((n) => n + 1), 10000); return () => { off(); clearInterval(id); }; }, []);
@@ -141,7 +167,9 @@ function Shell() {
   });
 
   return (
-    <View style={{ flex: 1, flexDirection: side === 'bottom' ? 'column' : 'row', backgroundColor: C.bg, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <CloudBanner top={insets.top} />
+    <View style={{ flex: 1, flexDirection: side === 'bottom' ? 'column' : 'row', backgroundColor: C.bg }}>
       {side === 'full' && (
         <View style={{ width: 220, backgroundColor: C.side, borderRightWidth: 0.5, borderRightColor: C.line, paddingHorizontal: 12, paddingTop: 6, gap: 2 }}>
           {foldBtn}
@@ -158,6 +186,7 @@ function Shell() {
         </View>
       </View>
       {side === 'bottom' && <View style={{ flexDirection: 'row', backgroundColor: C.side, borderTopWidth: 0.5, borderTopColor: C.line, paddingBottom: insets.bottom }}>{nav}</View>}
+    </View>
     </View>
   );
 }
